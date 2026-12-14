@@ -2876,11 +2876,33 @@ body{
 
 </style>
 <script>
-// The Yandex Games SDK is provided by Yandex-hosted games only.
-// Load it only when the game is actually running on Yandex Games.
-if (location.hostname.endsWith('yandex.net') || location.hostname.endsWith('yandex.ru')) {
-    document.write('<script src="/sdk.js"><\\/script>');
+// Platform-specific SDK loading. The original Yandex build remains unchanged.
+const IS_YANDEX_GAMES = location.hostname.endsWith('yandex.net') || location.hostname.endsWith('yandex.ru');
+if (IS_YANDEX_GAMES) {
+    document.write('<script src="/sdk.js"><\/script>');
 }
+</script>
+<!-- VK Bridge browser bundle. VKWebAppInit is called below when embedded in VK. -->
+<script src="https://unpkg.com/@vkontakte/vk-bridge@2.15.0/dist/browser.min.js"></script>
+<script>
+window.vkPlatformReady = false;
+window.vkPlatformError = null;
+window.initVKPlatform = async function () {
+    if (!window.vkBridge || typeof window.vkBridge.send !== 'function') {
+        console.warn('[VK Bridge] Library unavailable; continuing with local game mode.');
+        return false;
+    }
+    try {
+        await window.vkBridge.send('VKWebAppInit');
+        window.vkPlatformReady = true;
+        console.info('[VK Bridge] VKWebAppInit completed.');
+        return true;
+    } catch (error) {
+        window.vkPlatformError = error;
+        console.warn('[VK Bridge] Initialization failed; continuing with local game mode.', error);
+        return false;
+    }
+};
 </script>
 </head>
 <body>
@@ -6853,7 +6875,15 @@ window.addEventListener('orientationchange', () => setTimeout(resizeResponsiveLa
 if(window.visualViewport){
     window.visualViewport.addEventListener('resize', resizeResponsiveLayout);
 }
-waitForYandexSDK();
+// Yandex Games SDK must only initialize on Yandex domains. On VK/GitHub Pages,
+// keep all gameplay and persistence local until VK-specific services are added.
+if (IS_YANDEX_GAMES) {
+    waitForYandexSDK();
+} else {
+    if (typeof window.initVKPlatform === 'function') window.initVKPlatform();
+    console.info('[Platform] Non-Yandex build: Yandex SDK, cloud save and Yandex ads are disabled.');
+    safeTimeout(()=>checkDailyLogin(),500);
+}
 </script>
 </body>
 </html>
